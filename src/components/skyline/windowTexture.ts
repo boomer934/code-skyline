@@ -9,94 +9,162 @@ function seededRandom(seed: number): () => number {
   };
 }
 
+export interface FacadeTexturePair {
+  map: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
+  dispose: () => void;
+}
+
 /**
- * Generates an architectural facade window-grid canvas texture.
- * Lit windows scale naturally with repository commit heat.
+ * Generates paired albedo (`map`) and selective `emissiveMap` architectural curtain-wall textures.
+ * Structural spandrels and mullions remain dark in the emissive map so only real glass panes glow.
  */
-export function createFacadeTexture(options: {
+export function createFacadeTextures(options: {
   theme: 'dusk' | 'day';
   variantSeed: number;
   litRatio: number;
-}): THREE.CanvasTexture {
+}): FacadeTexturePair {
   const { theme, variantSeed, litRatio } = options;
-  const width = 128;
-  const height = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
+  const width = 256;
+  const height = 512;
 
-  if (!ctx) {
-    return new THREE.CanvasTexture(canvas);
-  }
+  const albedoCanvas = document.createElement('canvas');
+  albedoCanvas.width = width;
+  albedoCanvas.height = height;
+  const aCtx = albedoCanvas.getContext('2d');
 
-  const rand = seededRandom(variantSeed);
+  const emissiveCanvas = document.createElement('canvas');
+  emissiveCanvas.width = width;
+  emissiveCanvas.height = height;
+  const eCtx = emissiveCanvas.getContext('2d');
 
-  if (theme === 'dusk') {
-    ctx.fillStyle = '#0e1520';
-    ctx.fillRect(0, 0, width, height);
+  if (aCtx && eCtx) {
+    const rand = seededRandom(variantSeed);
 
-    const cols = 6;
-    const rows = 18;
-    const padX = 6;
-    const padY = 6;
+    if (theme === 'dusk') {
+      // Subtle vertical twilight reflection gradient on the steel/glass base
+      const grad = aCtx.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0, '#2e415e');
+      grad.addColorStop(0.55, '#1e2c42');
+      grad.addColorStop(1, '#141e2e');
+      aCtx.fillStyle = grad;
+      aCtx.fillRect(0, 0, width, height);
+
+      // Emissive starts pure black so structural mullions never glow
+      eCtx.fillStyle = '#000000';
+      eCtx.fillRect(0, 0, width, height);
+    } else {
+      const grad = aCtx.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0, '#f3efe8');
+      grad.addColorStop(0.6, '#e6dfd4');
+      grad.addColorStop(1, '#d8d0c3');
+      aCtx.fillStyle = grad;
+      aCtx.fillRect(0, 0, width, height);
+
+      eCtx.fillStyle = '#000000';
+      eCtx.fillRect(0, 0, width, height);
+    }
+
+    const cols = 8;
+    const rows = 20;
+    const padX = 10;
+    const padY = 12;
     const cellW = (width - padX * 2) / cols;
     const cellH = (height - padY * 2) / rows;
 
-    for (let r = 0; r < rows; r++) {
-      // Leave top mechanical floor slightly darker
-      const floorBias = r === 0 ? 0.25 : 1;
-      for (let c = 0; c < cols; c++) {
-        const isLit = rand() < litRatio * floorBias;
-        const x = padX + c * cellW + 2;
-        const y = padY + r * cellH + 2;
-        const w = Math.max(4, cellW - 4);
-        const h = Math.max(3, cellH - 4);
+    // Horizontal architectural floor spandrel bands
+    for (let r = 0; r <= rows; r++) {
+      const y = padY + r * cellH;
+      aCtx.fillStyle =
+        theme === 'dusk' ? 'rgba(12, 19, 30, 0.72)' : 'rgba(148, 140, 128, 0.28)';
+      aCtx.fillRect(0, y - 2, width, 4);
+    }
 
-        if (isLit) {
-          const warm = rand() > 0.35;
-          ctx.fillStyle = warm
-            ? `rgba(244, 198, 128, ${0.45 + rand() * 0.45})`
-            : `rgba(148, 206, 240, ${0.38 + rand() * 0.4})`;
-        } else {
-          ctx.fillStyle = 'rgba(26, 38, 56, 0.72)';
+    // Vertical structural mullions
+    for (let c = 0; c <= cols; c++) {
+      const x = padX + c * cellW;
+      aCtx.fillStyle =
+        theme === 'dusk' ? 'rgba(16, 24, 38, 0.55)' : 'rgba(140, 132, 120, 0.2)';
+      aCtx.fillRect(x - 1.5, 0, 3, height);
+    }
+
+    // Office bay window panes (occasionally lit in contiguous office clusters)
+    for (let r = 0; r < rows; r++) {
+      const isMechFloor = r === 0 || r === Math.floor(rows * 0.55);
+      const floorBias = isMechFloor ? 0.14 : 1;
+      const floorWarmth = rand() > 0.34 ? 'warm' : rand() > 0.5 ? 'ivory' : 'cool';
+      let clusterBoost = rand() < 0.28 ? 0.25 : 0;
+
+      for (let c = 0; c < cols; c++) {
+        if (c > 0 && rand() < 0.25) {
+          clusterBoost = rand() < 0.3 ? 0.22 : -0.1;
         }
-        ctx.fillRect(x, y, w, h);
+        const isLit = rand() < Math.max(0.02, litRatio * floorBias + clusterBoost * floorBias);
+        const x = padX + c * cellW + 3;
+        const y = padY + r * cellH + 4;
+        const w = Math.max(6, cellW - 6);
+        const h = Math.max(5, cellH - 8);
+
+        if (theme === 'dusk') {
+          if (isLit) {
+            const intensity = 0.55 + rand() * 0.4;
+            let color: string;
+            if (floorWarmth === 'warm') {
+              color = `rgba(247, 197, 120, ${intensity})`;
+            } else if (floorWarmth === 'ivory') {
+              color = `rgba(255, 241, 214, ${intensity * 0.9})`;
+            } else {
+              color = `rgba(124, 201, 247, ${intensity * 0.9})`;
+            }
+            aCtx.fillStyle = color;
+            aCtx.fillRect(x, y, w, h);
+
+            eCtx.fillStyle = color;
+            eCtx.fillRect(x, y, w, h);
+          } else {
+            // Unlit glass catching soft blue-hour sky reflection
+            const refl = 0.28 + rand() * 0.2;
+            aCtx.fillStyle = `rgba(56, 82, 118, ${refl})`;
+            aCtx.fillRect(x, y, w, h);
+          }
+        } else {
+          if (isLit) {
+            aCtx.fillStyle = `rgba(48, 102, 148, ${0.42 + rand() * 0.22})`;
+          } else {
+            aCtx.fillStyle = `rgba(108, 122, 138, ${0.18 + rand() * 0.14})`;
+          }
+          aCtx.fillRect(x, y, w, h);
+        }
       }
     }
-  } else {
-    ctx.fillStyle = '#e8e2d8';
-    ctx.fillRect(0, 0, width, height);
 
-    const cols = 6;
-    const rows = 18;
-    const padX = 6;
-    const padY = 6;
-    const cellW = (width - padX * 2) / cols;
-    const cellH = (height - padY * 2) / rows;
-
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const active = rand() < litRatio;
-        const x = padX + c * cellW + 2;
-        const y = padY + r * cellH + 2;
-        const w = Math.max(4, cellW - 4);
-        const h = Math.max(3, cellH - 4);
-
-        ctx.fillStyle = active
-          ? 'rgba(54, 108, 152, 0.34)'
-          : 'rgba(120, 114, 104, 0.14)';
-        ctx.fillRect(x, y, w, h);
-      }
-    }
+    // Subtle crisp roof cornice shadow band at top
+    aCtx.fillStyle = theme === 'dusk' ? 'rgba(9, 14, 22, 0.65)' : 'rgba(92, 86, 78, 0.25)';
+    aCtx.fillRect(0, 0, width, 10);
   }
 
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.needsUpdate = true;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
+  const map = new THREE.CanvasTexture(albedoCanvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  map.needsUpdate = true;
+
+  const emissiveMap = new THREE.CanvasTexture(emissiveCanvas);
+  emissiveMap.wrapS = THREE.RepeatWrapping;
+  emissiveMap.wrapT = THREE.RepeatWrapping;
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.anisotropy = 4;
+  emissiveMap.needsUpdate = true;
+
+  return {
+    map,
+    emissiveMap,
+    dispose: () => {
+      map.dispose();
+      emissiveMap.dispose();
+    },
+  };
 }
 
 /**
@@ -127,12 +195,11 @@ export function createDistrictLabelTexture(
   if (ctx) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Subtle engraved pill backing
     ctx.fillStyle =
-      theme === 'dusk' ? 'rgba(11, 15, 20, 0.86)' : 'rgba(250, 248, 244, 0.9)';
+      theme === 'dusk' ? 'rgba(15, 22, 34, 0.92)' : 'rgba(250, 248, 244, 0.92)';
     ctx.strokeStyle =
-      theme === 'dusk' ? 'rgba(148, 169, 196, 0.28)' : 'rgba(24, 31, 40, 0.18)';
-    ctx.lineWidth = 2;
+      theme === 'dusk' ? 'rgba(165, 192, 224, 0.34)' : 'rgba(24, 31, 40, 0.18)';
+    ctx.lineWidth = 2.5;
 
     const r = 10;
     const w = canvas.width - 2;
@@ -152,8 +219,7 @@ export function createDistrictLabelTexture(
     ctx.stroke();
 
     ctx.font = font;
-    ctx.fillStyle =
-      theme === 'dusk' ? 'rgba(226, 236, 248, 0.92)' : 'rgba(24, 31, 40, 0.88)';
+    ctx.fillStyle = theme === 'dusk' ? '#dbe9f8' : 'rgba(24, 31, 40, 0.9)';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
     ctx.fillText(label, canvas.width / 2, canvas.height / 2 + 1);
@@ -162,5 +228,6 @@ export function createDistrictLabelTexture(
   const texture = new THREE.CanvasTexture(canvas);
   texture.needsUpdate = true;
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
   return { texture, aspect: canvas.width / canvas.height };
 }
