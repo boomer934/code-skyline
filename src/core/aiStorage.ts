@@ -1,8 +1,10 @@
 import {
   AI_PROVIDER_PRESETS,
   createDefaultAIConfig,
+  type AIAuthMode,
   type AIProviderConfig,
 } from './aiAdapter';
+import { clearAllCloudSessions, getEnvOpenAIClientId, loadCloudSession } from './cloudAuth';
 
 const STORAGE_KEY = 'code-skyline:ai-config:v1';
 
@@ -34,6 +36,11 @@ export function loadAIConfig(): AIProviderConfig {
         ? parsed.presetId
         : 'basalt';
     const preset = AI_PROVIDER_PRESETS[presetId];
+    const authMode: AIAuthMode = parsed.authMode === 'oauth' ? 'oauth' : 'api-key';
+    const oauthSession =
+      authMode === 'oauth' && (presetId === 'openai' || presetId === 'openrouter')
+        ? loadCloudSession(presetId)
+        : null;
     const apiKey = parsed.persistKeyInBrowser
       ? parsed.apiKey ?? ''
       : getSessionKey(presetId);
@@ -41,6 +48,10 @@ export function loadAIConfig(): AIProviderConfig {
     return {
       enabled: Boolean(parsed.enabled),
       presetId,
+      authMode: oauthSession ? 'oauth' : 'api-key',
+      oauthAccountLabel: oauthSession?.accountLabel ?? parsed.oauthAccountLabel,
+      openaiOAuthClientId:
+        parsed.openaiOAuthClientId ?? (getEnvOpenAIClientId() || undefined),
       baseUrl: parsed.baseUrl ?? preset.defaultBaseUrl,
       model: parsed.model ?? preset.defaultModel,
       apiKey,
@@ -71,12 +82,15 @@ export function saveAIConfig(config: AIProviderConfig): void {
 
 export function clearAllStoredKeys(): void {
   sessionKeys.clear();
+  clearAllCloudSessions();
   if (typeof window === 'undefined') return;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw) as AIProviderConfig;
     parsed.apiKey = '';
+    parsed.authMode = 'api-key';
+    parsed.oauthAccountLabel = undefined;
     parsed.persistKeyInBrowser = false;
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
   } catch {

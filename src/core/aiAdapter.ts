@@ -1,6 +1,8 @@
 import type { RepoFile, RepoReport, SecurityFinding } from './types';
+import { getEnvOpenAIClientId, loadCloudSession, type CloudAuthProvider } from './cloudAuth';
 
 export type AIProviderCategory = 'local' | 'cloud';
+export type AIAuthMode = 'api-key' | 'oauth';
 
 export type AIProviderPresetId =
   | 'basalt'
@@ -35,6 +37,9 @@ export interface AIProviderPreset {
 export interface AIProviderConfig {
   enabled: boolean;
   presetId: AIProviderPresetId;
+  authMode: AIAuthMode;
+  oauthAccountLabel?: string;
+  openaiOAuthClientId?: string;
   baseUrl: string;
   model: string;
   apiKey: string;
@@ -262,6 +267,8 @@ export function createDefaultAIConfig(presetId: AIProviderPresetId = 'basalt'): 
   return {
     enabled: false,
     presetId,
+    authMode: 'api-key',
+    openaiOAuthClientId: getEnvOpenAIClientId() || undefined,
     baseUrl: preset.defaultBaseUrl,
     model: preset.defaultModel,
     apiKey: '',
@@ -270,6 +277,19 @@ export function createDefaultAIConfig(presetId: AIProviderPresetId = 'basalt'): 
     temperature: 0.2,
     maxTokens: 700,
   };
+}
+
+export function resolveBearerToken(config: AIProviderConfig): string {
+  if (
+    config.authMode === 'oauth' &&
+    (config.presetId === 'openai' || config.presetId === 'openrouter')
+  ) {
+    const session = loadCloudSession(config.presetId as CloudAuthProvider);
+    if (session?.accessToken) {
+      return session.accessToken;
+    }
+  }
+  return config.apiKey.trim();
 }
 
 export function normalizeBaseUrl(raw: string): string {
@@ -300,14 +320,15 @@ export function buildEndpointRequest(
     headers['Content-Type'] = 'application/json';
   }
 
+  const bearerToken = resolveBearerToken(config);
   if (preset.protocol === 'anthropic') {
     headers['anthropic-version'] = '2023-06-01';
     headers['anthropic-dangerous-direct-browser-access'] = 'true';
-    if (config.apiKey.trim()) {
-      headers['x-api-key'] = config.apiKey.trim();
+    if (bearerToken) {
+      headers['x-api-key'] = bearerToken;
     }
-  } else if (config.apiKey.trim()) {
-    headers.Authorization = `Bearer ${config.apiKey.trim()}`;
+  } else if (bearerToken) {
+    headers.Authorization = `Bearer ${bearerToken}`;
   }
 
   if (useProxy) {
@@ -357,12 +378,15 @@ export async function testConnection(
   const preset = AI_PROVIDER_PRESETS[config.presetId];
   const started = performance.now();
 
-  if (preset.requiresKey && !config.apiKey.trim()) {
+  if (preset.requiresKey && !resolveBearerToken(config)) {
     return {
       ok: false,
       latencyMs: 0,
       models: preset.suggestedModels,
-      message: `Enter your ${preset.shortLabel} API key first.`,
+      message:
+        config.authMode === 'oauth'
+          ? `Sign in with ${preset.shortLabel} first or switch to API key.`
+          : `Enter your ${preset.shortLabel} API key first.`,
     };
   }
 
