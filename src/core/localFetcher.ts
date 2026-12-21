@@ -17,7 +17,9 @@ const IGNORED_DIRS = new Set([
 ]);
 
 const BINARY_EXT_RE =
-  /\.(png|jpe?g|gif|webp|ico|svg|bmp|woff2?|ttf|eot|otf|mp3|wav|mp4|webm|zip|tar|gz|7z|pdf|exe|dll|so|dylib|bin|wasm|gguf|basalt|safetensors|pt|onnx|sqlite3?|db)$/i;
+  /\.(png|jpe?g|gif|webp|ico|svg|bmp|woff2?|ttf|eot|otf|mp3|wav|mp4|webm|zip|tar|gz|7z|pdf|exe|dll|so|dylib|msi|scr|vbs|hta|jar|com|pif|bin|wasm|gguf|basalt|safetensors|pt|onnx|sqlite3?|db)$/i;
+
+const EXECUTABLE_EXT_RE = /\.(exe|dll|so|dylib|msi|scr|vbs|hta|jar|com|pif)$/i;
 
 export async function analyzeFileList(
   fileList: FileList | File[],
@@ -30,6 +32,7 @@ export async function analyzeFileList(
   const rawFiles: RawFileInput[] = [];
   let skippedBinaryFiles = 0;
   let skippedLargeFiles = 0;
+  const executableBinaries: string[] = [];
 
   const filtered = files.filter((file) => {
     const rel = ((file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name)
@@ -51,6 +54,11 @@ export async function analyzeFileList(
     const parts = relRaw.split('/');
     const cleanPath = parts.length > 1 ? parts.slice(1).join('/') : relRaw;
 
+    if (EXECUTABLE_EXT_RE.test(cleanPath)) {
+      executableBinaries.push(cleanPath);
+      skippedBinaryFiles++;
+      continue;
+    }
     if (BINARY_EXT_RE.test(cleanPath)) {
       skippedBinaryFiles++;
       continue;
@@ -106,6 +114,7 @@ export async function analyzeFileList(
       skippedBinaryFiles,
       skippedLargeFiles,
       gitHistoryAvailable: true,
+      executableBinaries,
     }
   );
   onProgress?.({ stage: 'done', message: `Loaded ${report.files.length} local files.` });

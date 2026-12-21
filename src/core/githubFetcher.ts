@@ -11,7 +11,9 @@ const IGNORED_PATH_RE =
   /(^|\/)(node_modules|\.git|dist|build|out|target|\.next|\.venv|venv|__pycache__|vendor|coverage|\.cache)\//i;
 
 const BINARY_EXT_RE =
-  /\.(png|jpe?g|gif|webp|ico|svg|bmp|tiff?|woff2?|ttf|eot|otf|mp3|wav|ogg|mp4|webm|mov|avi|zip|tar|gz|7z|rar|pdf|exe|dll|so|dylib|bin|wasm|class|pyc|pyo|o|a|lib|sqlite3?|db|gguf|basalt|safetensors|pt|pth|onnx)$/i;
+  /\.(png|jpe?g|gif|webp|ico|svg|bmp|tiff?|woff2?|ttf|eot|otf|mp3|wav|ogg|mp4|webm|mov|avi|zip|tar|gz|7z|rar|pdf|exe|dll|so|dylib|msi|scr|vbs|hta|jar|com|pif|bin|wasm|class|pyc|pyo|o|a|lib|sqlite3?|db|gguf|basalt|safetensors|pt|pth|onnx)$/i;
+
+const EXECUTABLE_EXT_RE = /\.(exe|dll|so|dylib|msi|scr|vbs|hta|jar|com|pif)$/i;
 
 const PRIORITY_FILE_RE =
   /(^|\/)(package\.json|setup\.py|pyproject\.toml|cargo\.toml|build\.rs|makefile|dockerfile|readme\.md|agents\.md|claude\.md|\.cursorrules|mcp\.json)$/i;
@@ -185,9 +187,15 @@ export async function fetchGitHubRepository(
 
   let skippedBinaryFiles = 0;
   let skippedLargeFiles = 0;
+  const executableBinaries: string[] = [];
   const textBlobs: GitHubTreeItem[] = [];
 
   for (const blob of allBlobs) {
+    if (EXECUTABLE_EXT_RE.test(blob.path)) {
+      executableBinaries.push(blob.path);
+      skippedBinaryFiles++;
+      continue;
+    }
     if (BINARY_EXT_RE.test(blob.path)) {
       skippedBinaryFiles++;
       continue;
@@ -295,6 +303,7 @@ export async function fetchGitHubRepository(
       skippedLargeFiles,
       skippedRateLimitFiles,
       gitHistoryAvailable,
+      executableBinaries,
     }
   );
 

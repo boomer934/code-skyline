@@ -4,6 +4,7 @@ import {
   buildEndpointRequest,
   createDefaultAIConfig,
   isLoopbackUrl,
+  parseAiVerdict,
   parseSseDelta,
 } from '../aiAdapter';
 
@@ -64,5 +65,13 @@ describe('aiAdapter', () => {
       text: '',
       done: true,
     });
+  });
+
+  it('parses AI triage verdicts into structured labels', () => {
+    expect(parseAiVerdict('Assessment: Likely benign — standard public API call.')).toBe('benign');
+    expect(parseAiVerdict('Assessment: Likely malicious payload downloading binary.')).toBe(
+      'malicious'
+    );
+    expect(parseAiVerdict('Assessment: Needs review before running.')).toBe('review');
   });
 });
