@@ -1,0 +1,87 @@
+:root {
+  --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+}
+
+[data-theme='dusk'] {
+  color-scheme: dark;
+  --ground: #0b0f14;
+  --ground-canvas: #0d131b;
+  --panel: rgba(17, 23, 32, 0.92);
+  --panel-solid: #111720;
+  --surface: #18212e;
+  --surface-hover: #202c3d;
+  --border: rgba(148, 169, 196, 0.14);
+  --border-strong: rgba(148, 169, 196, 0.28);
+
+  --ink: #e6edf5;
+  --ink-secondary: #b0bccb;
+  --ink-muted: #7f8fa3;
+
+  --accent: #e89b3c;
+  --accent-soft: rgba(232, 155, 60, 0.15);
+  --accent-ink: #1a1207;
+
+  --cerulean: #4ea8de;
+  --cerulean-soft: rgba(78, 168, 222, 0.14);
+
+  --safe: #34b37e;
+  --safe-soft: rgba(52, 179, 126, 0.14);
+  --caution: #e5a93b;
+  --caution-soft: rgba(229, 169, 59, 0.14);
+  --danger: #e5534b;
+  --danger-soft: rgba(229, 83, 75, 0.15);
+  --critical: #ff5b57;
+  --critical-soft: rgba(255, 91, 87, 0.18);
+
+  --shadow-panel: 0 18px 48px rgba(0, 0, 0, 0.44), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+  --shadow-float: 0 10px 28px rgba(0, 0, 0, 0.36);
+  --code-bg: #080c11;
+  --highlight-line: rgba(229, 83, 75, 0.16);
+}
+
+[data-theme='day'] {
+  color-scheme: light;
+  --ground: #f2efe9;
+  --ground-canvas: #eae5dc;
+  --panel: rgba(250, 248, 244, 0.94);
+  --panel-solid: #faf8f4;
+  --surface: #ece7de;
+  --surface-hover: #e2dcd1;
+  --border: rgba(24, 31, 40, 0.11);
+  --border-strong: rgba(24, 31, 40, 0.24);
+
+  --ink: #181f28;
+  --ink-secondary: #3f4b59;
+  --ink-muted: #647182;
+
+  --accent: #c97a16;
+  --accent-soft: rgba(201, 122, 22, 0.13);
+  --accent-ink: #faf8f4;
+
+  --cerulean: #246ea3;
+  --cerulean-soft: rgba(36, 110, 163, 0.12);
+
+  --safe: #1e8759;
+  --safe-soft: rgba(30, 135, 89, 0.12);
+  --caution: #b87a0e;
+  --caution-soft: rgba(184, 122, 14, 0.13);
+  --danger: #c43730;
+  --danger-soft: rgba(196, 55, 48, 0.12);
+  --critical: #b91c1c;
+  --critical-soft: rgba(185, 28, 28, 0.14);
+
+  --shadow-panel: 0 18px 44px rgba(24, 31, 40, 0.12), 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+  --shadow-float: 0 8px 24px rgba(24, 31, 40, 0.1);
+  --code-bg: #f4f1eb;
+  --highlight-line: rgba(196, 55, 48, 0.12);
+}
