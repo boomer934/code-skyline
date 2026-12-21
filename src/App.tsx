@@ -4,7 +4,8 @@ import { buildDemoRepo } from './core/demoRepo';
 import { fetchGitHubRepository } from './core/githubFetcher';
 import { analyzeFileList } from './core/localFetcher';
 import { loadAIConfig, saveAIConfig } from './core/aiStorage';
-import type { AIProviderConfig } from './core/aiAdapter';
+import { AI_PROVIDER_PRESETS, type AIProviderConfig } from './core/aiAdapter';
+import { handleOAuthCallbackFromUrl } from './core/cloudAuth';
 import type { FetchProgress, RepoReport } from './core/types';
 import { TopBar, type ActiveView } from './components/layout/TopBar';
 import { CommandPalette } from './components/layout/CommandPalette';
@@ -54,6 +55,40 @@ export default function App() {
   const handleAIConfigChange = useCallback((next: AIProviderConfig) => {
     setAiConfig(next);
     saveAIConfig(next);
+  }, []);
+
+  // Handle OAuth 2.0 PKCE callback redirect on initial mount
+  useEffect(() => {
+    let active = true;
+    handleOAuthCallbackFromUrl().then(({ session, error }) => {
+      if (!active) return;
+      if (error) {
+        toast.error(error);
+        return;
+      }
+      if (session) {
+        const preset = AI_PROVIDER_PRESETS[session.provider];
+        setAiConfig((prev) => {
+          const next: AIProviderConfig = {
+            ...prev,
+            enabled: true,
+            presetId: session.provider,
+            authMode: 'oauth',
+            oauthAccountLabel: session.accountLabel,
+            baseUrl: preset.defaultBaseUrl,
+            model: preset.defaultModel,
+            useLocalProxy: false,
+          };
+          saveAIConfig(next);
+          return next;
+        });
+        setAiOpen(true);
+        toast.success(`Signed in with ${session.accountLabel ?? preset.shortLabel}.`);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const filesByPath = useMemo(

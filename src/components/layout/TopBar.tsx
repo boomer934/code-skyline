@@ -58,7 +58,11 @@ export function TopBar({
 
   const preset = AI_PROVIDER_PRESETS[aiConfig.presetId];
   const aiBadgeText = aiConfig.enabled
-    ? `${preset.shortLabel} · ${preset.category}`
+    ? aiConfig.authMode === 'oauth'
+      ? `${aiConfig.presetId === 'openai' ? 'ChatGPT' : preset.shortLabel} · signed in`
+      : preset.category === 'local'
+        ? `${preset.shortLabel} · local`
+        : `${preset.shortLabel} · key`
     : 'No AI';
 
   const handleSubmit = (e: React.FormEvent) => {

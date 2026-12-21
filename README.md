@@ -56,9 +56,14 @@ Click the **AI** pill in the top bar to switch between **Local Engines** and **C
 
 When running `npm run dev`, the built-in `/api/local-proxy` middleware can bridge loopback-only requests (`localhost`, `127.0.0.1`, `[::1]`) so local servers work even without extra CORS flags. Requests to non-loopback hosts are strictly rejected with HTTP 403.
 
-### Cloud APIs (BYOK)
+### Cloud Account Sign-In (OAuth 2.0 + PKCE) & BYOK
 
-Bring your own key for:
+No API key required for supported OAuth flows:
+- **Sign in with OpenRouter (1-click PKCE)** — Acquires a user-scoped key directly in the browser with zero backend and unlocks **Claude, GPT/Codex, Gemini, and DeepSeek**.
+- **Sign in with ChatGPT (OpenAI official OAuth 2.0 + PKCE)** — Authenticates against `https://auth.openai.com` with optional delegated plan usage (`chatgpt.tokens.use.direct`). Configure `VITE_OPENAI_OAUTH_CLIENT_ID` (or enter your client ID in the AI Settings drawer).
+- **Claude (Anthropic) policy note** — Anthropic prohibits third-party apps from using consumer `claude.ai` subscription OAuth tokens. To keep your account safe, Code Skyline offers either 1-click Claude access via OpenRouter Sign-In or a direct Anthropic Console API key (compatible with Max-plan bundled API credits).
+
+You can also bring your own API key for:
 - **Anthropic (Claude)** — native Messages API with streaming
 - **OpenAI / Codex**
 - **Google Gemini** (official OpenAI-compatible endpoint)
@@ -66,7 +71,7 @@ Bring your own key for:
 - **OpenRouter**
 - **Custom OpenAI-Compatible URL**
 
-API keys stay strictly in your browser. By default they live in **session memory only** (cleared when the tab closes); persisting to `localStorage` requires an explicit opt-in checkbox.
+Tokens and API keys stay strictly in your browser. By default they live in **session memory only** (cleared when the tab closes); persisting to `localStorage` requires an explicit opt-in checkbox.
 
 ## Security Scanner Transparency
 

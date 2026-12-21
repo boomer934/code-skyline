@@ -2,7 +2,7 @@
 
 Code Skyline uses a restrained architectural aesthetic with two first-class themes defined in `src/styles/tokens.css`:
 
-- **Dusk (default — "Blue Hour Observatory")**: deep slate ground (`#0B0F14`), quiet translucent panels (`rgba(17, 23, 32, 0.92)`), sodium-lamp amber accent (`#E89B3C`), blueprint cerulean (`#4EA8DE`), crisp semantic risk hues (`#34B37E` safe, `#E5A93B` caution, `#E5534B` high, `#FF5B57` critical).
+- **Dusk (default — "Blue Hour Observatory")**: rich slate ground (`#0F1622`), translucent panels (`rgba(21, 30, 44, 0.90)`), warm amber accent (`#F2A541`), blueprint cerulean (`#58B4E8`), balanced 3-point + hemisphere lighting with a twilight shader sky dome, selective curtain-wall emissive window maps, stepped setback towers, rooftop details, and animated Bezier dependency arcs.
 - **Day ("Drafting Plaster")**: warm limestone ground (`#F2EFE9`), paper panel (`rgba(250, 248, 244, 0.94)`), drafting amber accent (`#C97A16`), blueprint cerulean (`#246EA3`), graphite ink (`#181F28`).
 
 ## Typography
