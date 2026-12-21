@@ -265,10 +265,11 @@ export function analyzeRepository(
     skippedLargeFiles: partialCoverage?.skippedLargeFiles ?? 0,
     skippedRateLimitFiles: partialCoverage?.skippedRateLimitFiles ?? 0,
     gitHistoryAvailable: partialCoverage?.gitHistoryAvailable ?? false,
+    executableBinaries: partialCoverage?.executableBinaries ?? [],
   };
 
   // Run deterministic security scan
-  const { findings, risk } = scanRepositorySecurity(files, coverage);
+  const { findings, risk } = scanRepositorySecurity(files, coverage, metadata);
 
   // Build city layout
   const city = buildCityLayout(files);

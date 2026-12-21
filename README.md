@@ -75,10 +75,12 @@ Tokens and API keys stay strictly in your browser. By default they live in **ses
 
 ## Security Scanner Transparency
 
-Code Skyline performs **static pattern analysis only**:
-- It never executes cloned or fetched repository code.
-- A low-risk score does **not** guarantee a repository is 100% safe.
-- Every report explicitly lists how many files were deep-scanned, skipped as binary/large, and what static analysis cannot cover (zero-day malware, compiled binaries, transitive dependency trees).
+Code Skyline performs **comment-aware static pattern analysis** paired with optional hybrid AI review:
+- **Fewer false positives:** A line-preserving comment/docstring lexer ignores patterns inside comments, allowlists trusted API hosts for standard Bearer auth, dampens noise in `examples/`/`docs/`, and attaches confidence ratings (`High` / `Med` / `Low`) with a **Hide low-confidence** toggle.
+- **Install-time reachability chains:** Traces `package.json` lifecycle scripts (`preinstall`/`postinstall`), `setup.py`, and `build.rs` into referenced local scripts (and 1-hop imports), elevating risk for code that executes automatically on install.
+- **Supply-chain & trust signals:** Flags committed executable binaries (`.exe`, `.dll`, `.so`, `.dylib`, `.jar`, `.msi`), direct remote URL dependencies, and typosquat candidates alongside repository coverage and license signals.
+- **Hybrid AI (optional):** Use **Auto-triage** to verify actionable findings in batch, or **README vs Code** to check whether observed behaviors match what the repository claims to do.
+- It never executes cloned or fetched repository code, and a low-risk score does **not** guarantee a repository is 100% safe.
 - All repository snippets passed to AI models are tagged as **untrusted data**.
 
 ### GitHub API Quota Efficiency

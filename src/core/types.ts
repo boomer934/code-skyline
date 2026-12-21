@@ -20,8 +20,17 @@ export type FindingCategory =
   | 'supply-chain';
 
 export type FindingSeverity = 'critical' | 'high' | 'medium' | 'info';
+export type FindingConfidence = 'high' | 'medium' | 'low';
+export type AiTriageVerdict = 'benign' | 'review' | 'malicious';
 
 export type RiskVerdict = 'low' | 'review' | 'high';
+
+export interface TrustSignal {
+  id: string;
+  label: string;
+  status: 'ok' | 'warn' | 'alert';
+  detail: string;
+}
 
 export interface RepoMetadata {
   owner: string;
@@ -57,6 +66,7 @@ export interface RepoFile {
   riskScore: number; // 0..100 file-level risk score
   findingsCount: number;
   highestSeverity?: FindingSeverity;
+  installTimeReachable?: boolean;
 }
 
 export interface DependencyEdge {
@@ -71,12 +81,15 @@ export interface SecurityFinding {
   title: string;
   category: FindingCategory;
   severity: FindingSeverity;
+  confidence: FindingConfidence;
   filePath: string;
   line: number;
   snippet: string;
   explanation: string;
   remediation: string;
+  installTimeReachable?: boolean;
   aiTriage?: string;
+  aiVerdict?: AiTriageVerdict;
 }
 
 export interface CoverageStats {
@@ -86,6 +99,7 @@ export interface CoverageStats {
   skippedLargeFiles: number;
   skippedRateLimitFiles: number;
   gitHistoryAvailable: boolean;
+  executableBinaries: string[];
 }
 
 export interface RiskSummary {
@@ -93,6 +107,7 @@ export interface RiskSummary {
   score: number; // 0..100
   counts: Record<FindingSeverity, number>;
   limitations: string[];
+  trustSignals: TrustSignal[];
 }
 
 export interface DistrictLayout {
