@@ -1,6 +1,6 @@
 import { Component, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Html, Line, OrbitControls } from '@react-three/drei';
+import { Line, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type {
@@ -10,7 +10,7 @@ import type {
   FindingSeverity,
   RepoFile,
 } from '../../core/types';
-import { createFacadeTexture } from './windowTexture';
+import { createDistrictLabelTexture, createFacadeTexture } from './windowTexture';
 
 export type SkylineMode = 'architecture' | 'xray';
 export type ThemeMode = 'dusk' | 'day';
@@ -266,6 +266,17 @@ function DistrictPlinth({
   theme: ThemeMode;
   mode: SkylineMode;
 }) {
+  const labelData = useMemo(
+    () => createDistrictLabelTexture(district.name, theme),
+    [district.name, theme]
+  );
+
+  useEffect(() => {
+    return () => {
+      labelData.texture.dispose();
+    };
+  }, [labelData]);
+
   const slabColor =
     mode === 'xray' && district.riskScore >= 38
       ? theme === 'dusk'
@@ -296,6 +307,9 @@ function DistrictPlinth({
     [-hw, 0.255, -hd],
   ];
 
+  const labelHeight = Math.min(1.05, Math.max(0.68, district.depth * 0.08));
+  const labelWidth = Math.min(district.width * 0.72, labelHeight * labelData.aspect);
+
   return (
     <group position={[district.x, 0, district.z]}>
       <mesh position={[0, 0.12, 0]} receiveShadow>
@@ -309,26 +323,18 @@ function DistrictPlinth({
         transparent
         opacity={0.7}
       />
-      <Html
-        position={[-hw + 0.55, 0.35, hd - 0.35]}
-        distanceFactor={36}
-        style={{ pointerEvents: 'none' }}
+      {/* Native WebGL flat architectural label (zero DOM z-index bleed or unmount races) */}
+      <mesh
+        position={[-hw + labelWidth / 2 + 0.35, 0.265, hd + labelHeight * 0.56]}
+        rotation={[-Math.PI / 2, 0, 0]}
       >
-        <div
-          className="whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tracking-tight"
-          style={{
-            color: theme === 'dusk' ? 'rgba(205,218,233,0.78)' : 'rgba(24,31,40,0.75)',
-            background:
-              theme === 'dusk' ? 'rgba(11,15,20,0.72)' : 'rgba(250,248,244,0.82)',
-            border:
-              theme === 'dusk'
-                ? '1px solid rgba(148,169,196,0.16)'
-                : '1px solid rgba(24,31,40,0.12)',
-          }}
-        >
-          {district.name}
-        </div>
-      </Html>
+        <planeGeometry args={[labelWidth, labelWidth / labelData.aspect]} />
+        <meshBasicMaterial
+          map={labelData.texture}
+          transparent
+          depthWrite={false}
+        />
+      </mesh>
     </group>
   );
 }
@@ -431,8 +437,8 @@ function CameraController({
   const desiredTargetRef = useRef<THREE.Vector3 | null>(null);
 
   const defaultPosition = useMemo(() => {
-    const r = Math.max(18, city.bounds.radius);
-    return new THREE.Vector3(r * 1.05, r * 0.78, r * 1.15);
+    const r = Math.max(20, city.bounds.radius);
+    return new THREE.Vector3(r * 1.18, r * 0.88, r * 1.28);
   }, [city.bounds.radius]);
 
   // Reset camera when repo changes or user requests reset
