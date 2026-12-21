@@ -10,7 +10,11 @@ import type {
   FindingSeverity,
   RepoFile,
 } from '../../core/types';
-import { createDistrictLabelTexture, createFacadeTexture } from './windowTexture';
+import {
+  createDistrictLabelTexture,
+  createFacadeTextures,
+  type FacadeTexturePair,
+} from './windowTexture';
 
 export type SkylineMode = 'architecture' | 'xray';
 export type ThemeMode = 'dusk' | 'day';
@@ -60,39 +64,94 @@ class WebGLErrorBoundary extends Component<
 }
 
 function getSeverityColor(severity: FindingSeverity | undefined, theme: ThemeMode): string {
-  if (severity === 'critical') return theme === 'dusk' ? '#ff5b57' : '#b91c1c';
-  if (severity === 'high') return theme === 'dusk' ? '#e5534b' : '#c43730';
-  if (severity === 'medium') return theme === 'dusk' ? '#e5a93b' : '#b87a0e';
-  if (severity === 'info') return theme === 'dusk' ? '#4ea8de' : '#246ea3';
-  return theme === 'dusk' ? '#253242' : '#cfc9be';
+  if (severity === 'critical') return theme === 'dusk' ? '#ff635f' : '#b91c1c';
+  if (severity === 'high') return theme === 'dusk' ? '#f06058' : '#c43730';
+  if (severity === 'medium') return theme === 'dusk' ? '#f0b446' : '#b87a0e';
+  if (severity === 'info') return theme === 'dusk' ? '#58b4e8' : '#246ea3';
+  return theme === 'dusk' ? '#364963' : '#cbc4b8';
+}
+
+/**
+ * Smooth vertical atmospheric sky dome (blue-hour twilight in Dusk, warm daylight in Day).
+ */
+function SkyDome({ theme }: { theme: ThemeMode }) {
+  const material = useMemo(() => {
+    const zenith = new THREE.Color(theme === 'dusk' ? '#09101d' : '#d4e2f0');
+    const mid = new THREE.Color(theme === 'dusk' ? '#15243b' : '#e6e4de');
+    const horizon = new THREE.Color(theme === 'dusk' ? '#243959' : '#f2ece2');
+
+    return new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        uZenith: { value: zenith },
+        uMid: { value: mid },
+        uHorizon: { value: horizon },
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 worldPos = modelMatrix * vec4(position, 1.0);
+          vWorldPos = worldPos.xyz;
+          gl_Position = projectionMatrix * viewMatrix * worldPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uZenith;
+        uniform vec3 uMid;
+        uniform vec3 uHorizon;
+        varying vec3 vWorldPos;
+        void main() {
+          float h = clamp(normalize(vWorldPos).y, 0.0, 1.0);
+          vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.35, h));
+          col = mix(col, uZenith, smoothstep(0.32, 0.92, h));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+  }, [theme]);
+
+  useEffect(() => {
+    return () => {
+      material.dispose();
+    };
+  }, [material]);
+
+  return (
+    <mesh material={material}>
+      <sphereGeometry args={[240, 32, 20]} />
+    </mesh>
+  );
 }
 
 function BuildingMesh({
   building,
+  file,
   mode,
   theme,
   isSelected,
   isHovered,
   isNeighbor,
   dimmed,
-  emissiveTextures,
+  facadePairs,
   onSelect,
   onHover,
 }: {
   building: BuildingLayout;
+  file: RepoFile | undefined;
   mode: SkylineMode;
   theme: ThemeMode;
   isSelected: boolean;
   isHovered: boolean;
   isNeighbor: boolean;
   dimmed: boolean;
-  emissiveTextures: THREE.CanvasTexture[];
+  facadePairs: FacadeTexturePair[];
   onSelect: (path: string) => void;
   onHover: (path: string | null) => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const beaconRef = useRef<THREE.Mesh>(null);
-  const scaleYRef = useRef(0.06);
+  const scaleYRef = useRef(0.08);
 
   const textureIndex = useMemo(() => {
     const heat = building.heat;
@@ -100,6 +159,8 @@ function BuildingMesh({
     if (heat >= 0.42) return 1;
     return 0;
   }, [building.heat]);
+
+  const activePair = facadePairs[textureIndex]!;
 
   const baseColor = useMemo(() => {
     if (mode === 'xray') {
@@ -110,17 +171,25 @@ function BuildingMesh({
 
   const isFlagged =
     building.highestSeverity === 'critical' || building.highestSeverity === 'high';
+  const isHub = (file?.importedBy.length ?? 0) >= 2;
+  const hasSetback = building.height >= 7.5;
+  const hasPenthouse = building.height >= 5.5;
+
+  const podiumHeight = 0.28;
+  const mainBodyHeight = hasSetback ? building.height * 0.76 : building.height;
+  const crownHeight = hasSetback ? building.height * 0.24 : 0;
+  const crownTopY = podiumHeight + mainBodyHeight + crownHeight;
 
   const targetOpacity = dimmed ? 0.22 : 1;
   const emissiveIntensity = useMemo(() => {
-    if (isSelected) return 0.55;
-    if (isHovered) return 0.42;
-    if (mode === 'xray' && isFlagged) return 0.52;
-    if (mode === 'xray' && building.highestSeverity === 'medium') return 0.28;
+    if (isSelected) return 0.95;
+    if (isHovered) return 0.85;
+    if (mode === 'xray' && isFlagged) return 1.15;
+    if (mode === 'xray' && building.highestSeverity === 'medium') return 0.7;
     if (theme === 'dusk') {
-      return 0.14 + building.heat * 0.48;
+      return 0.55 + building.heat * 0.85;
     }
-    return isNeighbor ? 0.15 : 0.04;
+    return isNeighbor ? 0.16 : 0.0;
   }, [
     isSelected,
     isHovered,
@@ -142,28 +211,35 @@ function BuildingMesh({
     }
     if (beaconRef.current && mode === 'xray' && isFlagged) {
       const pulse = 0.65 + Math.sin(state.clock.elapsedTime * 3.8 + building.x) * 0.35;
-      beaconRef.current.scale.setScalar(0.85 + pulse * 0.38);
+      beaconRef.current.scale.setScalar(0.82 + pulse * 0.42);
     }
   });
 
-  const roofTrimHeight = Math.min(0.18, building.height * 0.08);
+  const podiumColor = theme === 'dusk' ? '#243349' : '#cdc5b8';
+  const roofTrimHeight = Math.min(0.18, Math.max(0.1, building.height * 0.025));
   const trimColor = isSelected
     ? theme === 'dusk'
-      ? '#e89b3c'
+      ? '#f2a541'
       : '#c97a16'
     : isHovered
-      ? '#e6edf5'
+      ? theme === 'dusk'
+        ? '#f0f5fa'
+        : '#3a4654'
       : mode === 'xray' && isFlagged
         ? '#ff7a76'
         : theme === 'dusk'
-          ? '#1a2433'
-          : '#d6cfc4';
+          ? '#2a3c55'
+          : '#cfc7ba';
+
+  const ringInner = Math.max(building.width, building.depth) * 0.6;
+  const ringOuter = Math.max(building.width, building.depth) * 0.72;
+  const accentColor = theme === 'dusk' ? '#f2a541' : '#c97a16';
 
   return (
     <group
       ref={groupRef}
       position={[building.x, 0.24, building.z]}
-      scale={[1, 0.06, 1]}
+      scale={[1, 0.08, 1]}
       onClick={(e) => {
         e.stopPropagation();
         onSelect(building.filePath);
@@ -178,78 +254,174 @@ function BuildingMesh({
         onHover(null);
       }}
     >
-      {/* Main architectural tower */}
-      <mesh
-        position={[0, building.height / 2, 0]}
-        castShadow
-        receiveShadow
-      >
-        <boxGeometry args={[building.width, building.height, building.depth]} />
+      {/* Grounded base podium slab */}
+      <mesh position={[0, podiumHeight / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[building.width * 1.04, podiumHeight, building.depth * 1.04]} />
+        <meshStandardMaterial
+          color={podiumColor}
+          roughness={0.75}
+          metalness={theme === 'dusk' ? 0.25 : 0.08}
+          transparent={dimmed}
+          opacity={targetOpacity}
+        />
+      </mesh>
+
+      {/* Main curtain-wall tower shaft */}
+      <mesh position={[0, podiumHeight + mainBodyHeight / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[building.width, mainBodyHeight, building.depth]} />
         <meshStandardMaterial
           color={baseColor}
-          map={emissiveTextures[textureIndex]}
+          map={activePair.map}
           emissive={
-            mode === 'xray'
-              ? baseColor
+            mode === 'xray' && isFlagged
+              ? '#ff6b63'
               : isSelected
-                ? theme === 'dusk'
-                  ? '#e89b3c'
-                  : '#c97a16'
+                ? '#f7c578'
                 : theme === 'dusk'
-                  ? baseColor
-                  : '#ffffff'
+                  ? '#ffffff'
+                  : '#000000'
           }
-          emissiveMap={theme === 'dusk' ? emissiveTextures[textureIndex] : undefined}
+          emissiveMap={activePair.emissiveMap}
           emissiveIntensity={emissiveIntensity}
-          roughness={theme === 'dusk' ? 0.44 : 0.72}
-          metalness={theme === 'dusk' ? 0.35 : 0.08}
+          roughness={theme === 'dusk' ? 0.36 : 0.72}
+          metalness={theme === 'dusk' ? 0.42 : 0.08}
           transparent={dimmed}
           opacity={targetOpacity}
         />
       </mesh>
 
-      {/* Architectural roof parapet / cap */}
-      <mesh position={[0, building.height + roofTrimHeight / 2, 0]}>
-        <boxGeometry
-          args={[building.width * 0.94, roofTrimHeight, building.depth * 0.94]}
-        />
+      {/* Mid parapet rim separating main shaft from stepped crown */}
+      <mesh position={[0, podiumHeight + mainBodyHeight + roofTrimHeight / 2, 0]}>
+        <boxGeometry args={[building.width * 0.98, roofTrimHeight, building.depth * 0.98]} />
         <meshStandardMaterial
           color={trimColor}
+          emissive={isSelected ? accentColor : '#000000'}
+          emissiveIntensity={isSelected ? 0.65 : 0}
           roughness={0.35}
-          metalness={0.45}
+          metalness={0.5}
           transparent={dimmed}
           opacity={targetOpacity}
         />
       </mesh>
 
-      {/* Selected amber ground beacon ring */}
-      {isSelected && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
-          <ringGeometry
-            args={[
-              Math.max(building.width, building.depth) * 0.62,
-              Math.max(building.width, building.depth) * 0.78,
-              32,
-            ]}
+      {/* Stepped architectural setback crown for tall towers */}
+      {hasSetback && (
+        <>
+          <mesh
+            position={[0, podiumHeight + mainBodyHeight + crownHeight / 2, 0]}
+            castShadow
+            receiveShadow
+          >
+            <boxGeometry
+              args={[building.width * 0.82, crownHeight, building.depth * 0.82]}
+            />
+            <meshStandardMaterial
+              color={baseColor}
+              map={activePair.map}
+              emissive={
+                mode === 'xray' && isFlagged
+                  ? '#ff6b63'
+                  : isSelected
+                    ? '#f7c578'
+                    : theme === 'dusk'
+                      ? '#ffffff'
+                      : '#000000'
+              }
+              emissiveMap={activePair.emissiveMap}
+              emissiveIntensity={emissiveIntensity * 1.08}
+              roughness={theme === 'dusk' ? 0.32 : 0.68}
+              metalness={theme === 'dusk' ? 0.46 : 0.1}
+              transparent={dimmed}
+              opacity={targetOpacity}
+            />
+          </mesh>
+          <mesh position={[0, crownTopY + roofTrimHeight / 2, 0]}>
+            <boxGeometry
+              args={[building.width * 0.84, roofTrimHeight, building.depth * 0.84]}
+            />
+            <meshStandardMaterial
+              color={trimColor}
+              emissive={isSelected ? accentColor : '#000000'}
+              emissiveIntensity={isSelected ? 0.85 : 0}
+              roughness={0.3}
+              metalness={0.55}
+              transparent={dimmed}
+              opacity={targetOpacity}
+            />
+          </mesh>
+        </>
+      )}
+
+      {/* Rooftop mechanical penthouse */}
+      {hasPenthouse && (
+        <mesh position={[0, crownTopY + roofTrimHeight + 0.16, 0]}>
+          <boxGeometry
+            args={[building.width * 0.42, 0.32, building.depth * 0.42]}
           />
-          <meshBasicMaterial
-            color={theme === 'dusk' ? '#e89b3c' : '#c97a16'}
-            transparent
-            opacity={0.95}
+          <meshStandardMaterial
+            color={theme === 'dusk' ? '#24344b' : '#c6beb1'}
+            roughness={0.55}
+            metalness={0.35}
+            transparent={dimmed}
+            opacity={targetOpacity}
           />
         </mesh>
       )}
 
-      {/* Security X-Ray spire beacon for high/critical buildings */}
-      {mode === 'xray' && isFlagged && (
-        <group position={[0, building.height + 0.35, 0]}>
-          <mesh position={[0, 0.75, 0]}>
-            <cylinderGeometry args={[0.04, 0.04, 1.5, 8]} />
-            <meshBasicMaterial color="#ff5b57" transparent opacity={0.85} />
+      {/* Slim architectural spire/antenna for heavily referenced hub modules */}
+      {isHub && !(mode === 'xray' && isFlagged) && (
+        <group position={[0, crownTopY + roofTrimHeight + (hasPenthouse ? 0.32 : 0), 0]}>
+          <mesh position={[0, 0.65, 0]}>
+            <cylinderGeometry args={[0.025, 0.045, 1.3, 8]} />
+            <meshStandardMaterial
+              color={theme === 'dusk' ? '#95aecb' : '#6c7785'}
+              metalness={0.7}
+              roughness={0.25}
+              transparent={dimmed}
+              opacity={targetOpacity}
+            />
           </mesh>
-          <mesh ref={beaconRef} position={[0, 1.58, 0]}>
-            <sphereGeometry args={[0.24, 14, 14]} />
-            <meshBasicMaterial color="#ff5b57" />
+          <mesh position={[0, 1.32, 0]}>
+            <sphereGeometry args={[0.08, 10, 10]} />
+            <meshBasicMaterial color={accentColor} />
+          </mesh>
+        </group>
+      )}
+
+      {/* Double concentric ground beacon ring for selected tower */}
+      {isSelected && (
+        <group rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.035, 0]}>
+          <mesh>
+            <ringGeometry args={[ringInner, ringOuter, 40]} />
+            <meshBasicMaterial color={accentColor} transparent opacity={0.95} />
+          </mesh>
+          <mesh>
+            <ringGeometry args={[ringOuter + 0.14, ringOuter + 0.22, 40]} />
+            <meshBasicMaterial color={accentColor} transparent opacity={0.42} />
+          </mesh>
+        </group>
+      )}
+
+      {/* Security X-Ray vertical hazard beam & pulsing beacon */}
+      {mode === 'xray' && isFlagged && (
+        <group position={[0, crownTopY + 0.28, 0]}>
+          <mesh position={[0, 1.15, 0]}>
+            <cylinderGeometry args={[0.09, 0.22, 2.3, 12, 1, true]} />
+            <meshBasicMaterial
+              color="#ff635f"
+              transparent
+              opacity={0.26}
+              side={THREE.DoubleSide}
+              depthWrite={false}
+            />
+          </mesh>
+          <mesh position={[0, 0.9, 0]}>
+            <cylinderGeometry args={[0.035, 0.035, 1.8, 8]} />
+            <meshBasicMaterial color="#ff635f" transparent opacity={0.9} />
+          </mesh>
+          <mesh ref={beaconRef} position={[0, 1.88, 0]}>
+            <sphereGeometry args={[0.25, 16, 16]} />
+            <meshBasicMaterial color="#ff635f" />
           </mesh>
         </group>
       )}
@@ -280,21 +452,21 @@ function DistrictPlinth({
   const slabColor =
     mode === 'xray' && district.riskScore >= 38
       ? theme === 'dusk'
-        ? '#26181c'
+        ? '#2e1c22'
         : '#f2e0de'
       : theme === 'dusk'
         ? district.colorIndex % 2 === 0
-          ? '#131b26'
-          : '#16202d'
+          ? '#192436'
+          : '#1d2a3f'
         : district.colorIndex % 2 === 0
           ? '#e0dad0'
           : '#d9d2c7';
 
   const borderColor =
     mode === 'xray' && district.riskScore >= 38
-      ? '#e5534b'
+      ? '#f06058'
       : theme === 'dusk'
-        ? '#253345'
+        ? '#395070'
         : '#beb6a8';
 
   const hw = district.width / 2;
@@ -307,33 +479,63 @@ function DistrictPlinth({
     [-hw, 0.255, -hd],
   ];
 
-  const labelHeight = Math.min(1.05, Math.max(0.68, district.depth * 0.08));
+  const labelHeight = Math.min(1.12, Math.max(0.72, district.depth * 0.085));
   const labelWidth = Math.min(district.width * 0.72, labelHeight * labelData.aspect);
 
   return (
     <group position={[district.x, 0, district.z]}>
       <mesh position={[0, 0.12, 0]} receiveShadow>
         <boxGeometry args={[district.width, 0.24, district.depth]} />
-        <meshStandardMaterial color={slabColor} roughness={0.85} metalness={0.12} />
+        <meshStandardMaterial color={slabColor} roughness={0.82} metalness={0.18} />
       </mesh>
       <Line
         points={borderPoints}
         color={borderColor}
-        lineWidth={1}
+        lineWidth={1.25}
         transparent
-        opacity={0.7}
+        opacity={theme === 'dusk' ? 0.85 : 0.7}
       />
       {/* Native WebGL flat architectural label (zero DOM z-index bleed or unmount races) */}
       <mesh
-        position={[-hw + labelWidth / 2 + 0.35, 0.265, hd + labelHeight * 0.56]}
+        position={[-hw + labelWidth / 2 + 0.35, 0.268, hd + labelHeight * 0.56]}
         rotation={[-Math.PI / 2, 0, 0]}
       >
         <planeGeometry args={[labelWidth, labelWidth / labelData.aspect]} />
-        <meshBasicMaterial
-          map={labelData.texture}
-          transparent
-          depthWrite={false}
-        />
+        <meshBasicMaterial map={labelData.texture} transparent depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
+interface ArcData {
+  key: string;
+  curve: THREE.QuadraticBezierCurve3;
+  points: THREE.Vector3[];
+  color: string;
+  phaseOffset: number;
+}
+
+function AnimatedArc({ arc }: { arc: ArcData }) {
+  const beadRef = useRef<THREE.Mesh>(null);
+
+  useFrame((state) => {
+    if (!beadRef.current) return;
+    const t = (state.clock.elapsedTime * 0.38 + arc.phaseOffset) % 1;
+    arc.curve.getPoint(t, beadRef.current.position);
+  });
+
+  return (
+    <group>
+      <Line
+        points={arc.points}
+        color={arc.color}
+        lineWidth={2.2}
+        transparent
+        opacity={0.78}
+      />
+      <mesh ref={beadRef}>
+        <sphereGeometry args={[0.16, 10, 10]} />
+        <meshBasicMaterial color={arc.color} />
       </mesh>
     </group>
   );
@@ -350,56 +552,61 @@ function DependencyArcs({
   buildingsByPath: Map<string, BuildingLayout>;
   theme: ThemeMode;
 }) {
-  const arcs = useMemo(() => {
+  const arcs = useMemo<ArcData[]>(() => {
     if (!activePath) return [];
     const file = filesByPath.get(activePath);
     const origin = buildingsByPath.get(activePath);
     if (!file || !origin) return [];
 
-    const out: Array<{
-      key: string;
-      points: THREE.Vector3[];
-      color: string;
-    }> = [];
+    const out: ArcData[] = [];
 
     const makeArc = (
       from: BuildingLayout,
       to: BuildingLayout,
       color: string,
-      key: string
+      key: string,
+      idx: number
     ) => {
-      const start = new THREE.Vector3(from.x, from.height + 0.35, from.z);
-      const end = new THREE.Vector3(to.x, to.height + 0.35, to.z);
+      const start = new THREE.Vector3(from.x, from.height + 0.65, from.z);
+      const end = new THREE.Vector3(to.x, to.height + 0.65, to.z);
       const dist = start.distanceTo(end);
       const mid = start.clone().lerp(end, 0.5);
-      mid.y = Math.max(start.y, end.y) + Math.min(11, Math.max(2.6, dist * 0.28));
+      mid.y = Math.max(start.y, end.y) + Math.min(12, Math.max(2.8, dist * 0.3));
       const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-      out.push({ key, points: curve.getPoints(28), color });
+      out.push({
+        key,
+        curve,
+        points: curve.getPoints(32),
+        color,
+        phaseOffset: (idx * 0.27) % 1,
+      });
     };
 
-    for (const imp of file.imports) {
+    file.imports.forEach((imp, idx) => {
       const target = buildingsByPath.get(imp);
       if (target) {
         makeArc(
           origin,
           target,
-          theme === 'dusk' ? '#4ea8de' : '#246ea3',
-          `out:${imp}`
+          theme === 'dusk' ? '#58b4e8' : '#246ea3',
+          `out:${imp}`,
+          idx
         );
       }
-    }
+    });
 
-    for (const dep of file.importedBy) {
+    file.importedBy.forEach((dep, idx) => {
       const source = buildingsByPath.get(dep);
       if (source) {
         makeArc(
           source,
           origin,
-          theme === 'dusk' ? '#e89b3c' : '#c97a16',
-          `in:${dep}`
+          theme === 'dusk' ? '#f2a541' : '#c97a16',
+          `in:${dep}`,
+          idx
         );
       }
-    }
+    });
 
     return out;
   }, [activePath, filesByPath, buildingsByPath, theme]);
@@ -407,14 +614,7 @@ function DependencyArcs({
   return (
     <group>
       {arcs.map((arc) => (
-        <Line
-          key={arc.key}
-          points={arc.points}
-          color={arc.color}
-          lineWidth={2}
-          transparent
-          opacity={0.86}
-        />
+        <AnimatedArc key={arc.key} arc={arc} />
       ))}
     </group>
   );
@@ -438,29 +638,26 @@ function CameraController({
 
   const defaultPosition = useMemo(() => {
     const r = Math.max(20, city.bounds.radius);
-    return new THREE.Vector3(r * 1.18, r * 0.88, r * 1.28);
+    return new THREE.Vector3(r * 1.18, r * 0.86, r * 1.28);
   }, [city.bounds.radius]);
 
-  // Reset camera when repo changes or user requests reset
   useEffect(() => {
     desiredPosRef.current = defaultPosition.clone();
-    desiredTargetRef.current = new THREE.Vector3(0, 2.2, 0);
+    desiredTargetRef.current = new THREE.Vector3(0, 2.6, 0);
   }, [city, resetNonce, defaultPosition]);
 
-  // Fly to building on request
   useEffect(() => {
     if (!flyRequest) return;
     const b = buildingsByPath.get(flyRequest.path);
     if (!b) return;
-    desiredTargetRef.current = new THREE.Vector3(b.x, Math.max(1.8, b.height * 0.55), b.z);
+    desiredTargetRef.current = new THREE.Vector3(b.x, Math.max(2, b.height * 0.55), b.z);
     desiredPosRef.current = new THREE.Vector3(
-      b.x + Math.max(9, b.width * 4),
-      Math.max(8, b.height + 6.5),
-      b.z + Math.max(11, b.depth * 4.5)
+      b.x + Math.max(10, b.width * 4),
+      Math.max(9, b.height + 7),
+      b.z + Math.max(12, b.depth * 4.5)
     );
   }, [flyRequest, buildingsByPath]);
 
-  // Stop gliding the moment user drags/zooms
   useEffect(() => {
     const controls = controlsRef.current;
     if (!controls) return;
@@ -499,7 +696,7 @@ function CameraController({
       enableDamping
       dampingFactor={0.07}
       minDistance={6}
-      maxDistance={Math.max(85, city.bounds.radius * 3.4)}
+      maxDistance={Math.max(90, city.bounds.radius * 3.4)}
       maxPolarAngle={Math.PI / 2 - 0.05}
     />
   );
@@ -518,19 +715,19 @@ function CityWorld({
   onSelect,
   onHover,
 }: SkylineSceneProps) {
-  const emissiveTextures = useMemo(() => {
+  const facadePairs = useMemo(() => {
     return [
-      createFacadeTexture({ theme, variantSeed: 101, litRatio: 0.16 }),
-      createFacadeTexture({ theme, variantSeed: 202, litRatio: 0.42 }),
-      createFacadeTexture({ theme, variantSeed: 303, litRatio: 0.72 }),
+      createFacadeTextures({ theme, variantSeed: 101, litRatio: 0.2 }),
+      createFacadeTextures({ theme, variantSeed: 202, litRatio: 0.45 }),
+      createFacadeTextures({ theme, variantSeed: 303, litRatio: 0.72 }),
     ];
   }, [theme]);
 
   useEffect(() => {
     return () => {
-      emissiveTextures.forEach((t) => t.dispose());
+      facadePairs.forEach((p) => p.dispose());
     };
-  }, [emissiveTextures]);
+  }, [facadePairs]);
 
   const buildingsByPath = useMemo(
     () => new Map(city.buildings.map((b) => [b.filePath, b])),
@@ -550,19 +747,34 @@ function CityWorld({
     return set;
   }, [activePath, filesByPath]);
 
-  const bgColor = theme === 'dusk' ? '#0b0f14' : '#eae5dc';
-  const gridColor = theme === 'dusk' ? '#1a2534' : '#d0c9bd';
+  const fogColor = theme === 'dusk' ? '#17253b' : '#eae5dc';
+  const gridMainColor = theme === 'dusk' ? '#2c4160' : '#ccc4b7';
+  const gridSubColor = theme === 'dusk' ? '#1d2b40' : '#dad3c7';
 
   return (
     <>
-      <color attach="background" args={[bgColor]} />
-      <fog attach="fog" args={[bgColor, Math.max(45, city.bounds.radius * 1.6), Math.max(120, city.bounds.radius * 4.2)]} />
+      <SkyDome theme={theme} />
+      <fog
+        attach="fog"
+        args={[
+          fogColor,
+          Math.max(58, city.bounds.radius * 2.0),
+          Math.max(150, city.bounds.radius * 4.8),
+        ]}
+      />
 
-      <ambientLight intensity={theme === 'dusk' ? 0.42 : 0.78} />
+      {/* Balanced architectural 3-point + hemisphere lighting */}
+      <hemisphereLight
+        args={
+          theme === 'dusk'
+            ? ['#729bd1', '#1e2b3e', 1.1]
+            : ['#ffffff', '#d4cab8', 0.95]
+        }
+      />
       <directionalLight
-        position={[28, 46, 26]}
-        intensity={theme === 'dusk' ? 1.1 : 1.35}
-        color={theme === 'dusk' ? '#dce8f8' : '#fff7e8'}
+        position={[30, 48, 28]}
+        intensity={theme === 'dusk' ? 1.45 : 1.45}
+        color={theme === 'dusk' ? '#dfeeff' : '#fff7e8'}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-city.bounds.width}
@@ -571,26 +783,35 @@ function CityWorld({
         shadow-camera-bottom={-city.bounds.depth}
       />
       <directionalLight
-        position={[-24, 18, -22]}
-        intensity={theme === 'dusk' ? 0.5 : 0.35}
-        color={theme === 'dusk' ? '#e89b3c' : '#8cb4d8'}
+        position={[-26, 20, -24]}
+        intensity={theme === 'dusk' ? 0.85 : 0.4}
+        color={theme === 'dusk' ? '#f2a852' : '#8cb4d8'}
       />
+      {theme === 'dusk' && (
+        <directionalLight position={[18, 12, -36]} intensity={0.45} color="#5a8fd6" />
+      )}
 
-      {/* Base plinth & drafting grid */}
+      {/* Architectural ground plane & drafting grid */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         position={[0, -0.02, 0]}
         receiveShadow
         onClick={() => onSelect(null)}
       >
-        <planeGeometry args={[420, 420]} />
+        <planeGeometry args={[460, 460]} />
         <meshStandardMaterial
-          color={theme === 'dusk' ? '#0d131c' : '#e6e0d6'}
-          roughness={0.95}
+          color={theme === 'dusk' ? '#121b2a' : '#e6e0d6'}
+          roughness={0.92}
+          metalness={theme === 'dusk' ? 0.14 : 0}
         />
       </mesh>
       <gridHelper
-        args={[Math.max(120, Math.ceil(city.bounds.radius * 4)), 60, gridColor, gridColor]}
+        args={[
+          Math.max(130, Math.ceil(city.bounds.radius * 4.2)),
+          64,
+          gridMainColor,
+          gridSubColor,
+        ]}
         position={[0, 0.01, 0]}
       />
 
@@ -599,7 +820,7 @@ function CityWorld({
         <DistrictPlinth key={district.name} district={district} theme={theme} mode={mode} />
       ))}
 
-      {/* Buildings */}
+      {/* Stepped architectural towers */}
       {city.buildings.map((building) => {
         const isSelected = selectedPath === building.filePath;
         const isHovered = hoveredPath === building.filePath;
@@ -609,20 +830,21 @@ function CityWorld({
           <BuildingMesh
             key={building.filePath}
             building={building}
+            file={filesByPath.get(building.filePath)}
             mode={mode}
             theme={theme}
             isSelected={isSelected}
             isHovered={isHovered}
             isNeighbor={isNeighbor}
             dimmed={dimmed}
-            emissiveTextures={emissiveTextures}
+            facadePairs={facadePairs}
             onSelect={(path) => onSelect(path)}
             onHover={onHover}
           />
         );
       })}
 
-      {/* Dependency arcs for selected / hovered building */}
+      {/* Animated dependency arcs */}
       <DependencyArcs
         activePath={activePath}
         filesByPath={filesByPath}
@@ -647,7 +869,12 @@ export function SkylineScene(props: SkylineSceneProps) {
         <Canvas
           shadows
           dpr={[1, 2]}
-          camera={{ fov: 42, near: 0.4, far: 450, position: [34, 24, 38] }}
+          camera={{ fov: 42, near: 0.4, far: 520, position: [38, 26, 42] }}
+          gl={{
+            antialias: true,
+            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMappingExposure: 1.08,
+          }}
           onPointerMissed={() => props.onSelect(null)}
         >
           <CityWorld {...props} />
