@@ -168,19 +168,23 @@ export function buildCityLayout(files: RepoFile[]): CityLayout {
       maxRisk = Math.max(maxRisk, file.riskScore);
 
       // Leave crisp breathing margin around every building footprint
-      const margin = Math.min(0.18, fRect.w * 0.12, fRect.d * 0.12);
-      const bw = Math.max(0.55, fRect.w - margin * 2);
-      const bd = Math.max(0.55, fRect.d - margin * 2);
+      const margin = Math.min(0.28, fRect.w * 0.16, fRect.d * 0.16);
+      const rawW = Math.max(0.6, fRect.w - margin * 2);
+      const rawD = Math.max(0.6, fRect.d - margin * 2);
+
+      // Cap footprint max width/depth so large files read as graceful towers, not flat warehouses
+      const bw = Math.min(rawW, 4.6);
+      const bd = Math.min(rawD, 4.6);
 
       // Clamp footprint aspect ratio so buildings never become razor-thin walls
-      const maxRatio = 2.6;
+      const maxRatio = 2.2;
       const finalW = bw > bd * maxRatio ? bd * maxRatio : bw;
       const finalD = bd > bw * maxRatio ? bw * maxRatio : bd;
 
-      // Architectural logarithmic height so both tiny configs and huge modules read clearly
-      const locHeight = Math.log10(Math.max(10, file.lines) + 8) * 3.8;
-      const degreeBonus = Math.min(3.5, (file.importedBy.length + file.imports.length) * 0.35);
-      const height = Math.max(0.9, Math.min(18.5, locHeight + degreeBonus - 2.6));
+      // Architectural logarithmic height so skyscrapers form a dramatic skyline
+      const locHeight = Math.log10(Math.max(10, file.lines) + 6) * 5.2;
+      const degreeBonus = Math.min(4.2, (file.importedBy.length + file.imports.length) * 0.42);
+      const height = Math.max(1.1, Math.min(22, locHeight + degreeBonus - 3.6));
       if (height > maxHeight) maxHeight = height;
 
       buildings.push({

@@ -171,17 +171,19 @@ export function SkylineHUD({
         </div>
       </div>
 
-      {/* Bottom-right compact shortcuts hint */}
-      <div className="pointer-events-none fixed bottom-4 right-4 z-10 hidden items-center gap-2 text-[11px] text-[var(--ink-muted)] md:flex">
-        <kbd className="hud-surface rounded px-1.5 py-0.5 font-mono text-[10px]">Drag</kbd>
-        <span>orbit</span>
-        <kbd className="hud-surface rounded px-1.5 py-0.5 font-mono text-[10px]">Ctrl+K</kbd>
-        <span>search</span>
-        <kbd className="hud-surface rounded px-1.5 py-0.5 font-mono text-[10px]">X</kbd>
-        <span>X-Ray</span>
-        <kbd className="hud-surface rounded px-1.5 py-0.5 font-mono text-[10px]">R</kbd>
-        <span>reset</span>
-      </div>
+      {/* Bottom-right compact shortcuts hint (hidden when inspector drawer is open) */}
+      {!hasSelection && (
+        <div className="pointer-events-none fixed bottom-4 right-4 z-10 hidden items-center gap-2 text-[11px] text-[var(--ink-muted)] md:flex">
+          <kbd className="hud-surface rounded px-1.5 py-0.5 font-mono text-[10px]">Drag</kbd>
+          <span>orbit</span>
+          <kbd className="hud-surface rounded px-1.5 py-0.5 font-mono text-[10px]">Ctrl+K</kbd>
+          <span>search</span>
+          <kbd className="hud-surface rounded px-1.5 py-0.5 font-mono text-[10px]">X</kbd>
+          <span>X-Ray</span>
+          <kbd className="hud-surface rounded px-1.5 py-0.5 font-mono text-[10px]">R</kbd>
+          <span>reset</span>
+        </div>
+      )}
     </>
   );
 }

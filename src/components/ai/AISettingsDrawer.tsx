@@ -147,7 +147,12 @@ export function AISettingsDrawer({
           <div className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1">
             <button
               type="button"
-              onClick={() => setTab('local')}
+              onClick={() => {
+                setTab('local');
+                if (currentPreset.category !== 'local') {
+                  selectPreset('basalt');
+                }
+              }}
               className={`btn-press inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold ${
                 tab === 'local'
                   ? 'bg-[var(--panel-solid)] text-[var(--ink)] shadow-sm'
@@ -159,7 +164,12 @@ export function AISettingsDrawer({
             </button>
             <button
               type="button"
-              onClick={() => setTab('cloud')}
+              onClick={() => {
+                setTab('cloud');
+                if (currentPreset.category !== 'cloud') {
+                  selectPreset('anthropic');
+                }
+              }}
               className={`btn-press inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold ${
                 tab === 'cloud'
                   ? 'bg-[var(--panel-solid)] text-[var(--ink)] shadow-sm'
